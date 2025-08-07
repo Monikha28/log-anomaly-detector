@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Log Anomaly Detector</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-50 text-gray-800 transition-colors duration-300">
+
+<!-- Toast Notification -->
+<div id="toast" class="hidden fixed top-5 right-5 bg-green-600 text-white px-4 py-2 rounded shadow z-50"></div>
+
+<!-- Navigation Bar -->
+<nav class="bg-blue-600 p-4 text-white shadow-md flex justify-between items-center">
+    <h1 class="text-xl font-bold">🔍 Log Anomaly Detector</h1>
+    <div class="flex items-center space-x-4">
+        <a href="/" class="hover:underline">Home</a>
+        <a href="#about" class="hover:underline">About</a>
+        <a href="#history" class="hover:underline">Logs</a>
+        <a href="/download" class="hover:underline">Download CSV</a>
+        <button id="darkModeToggle" class="bg-gray-800 px-2 py-1 rounded">🌙 Dark Mode</button>
+    </div>
+</nav>
+
+<div class="container mx-auto px-4 py-6">
+    <!-- Stat Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div class="bg-white p-4 rounded shadow text-center">
+            <h3 class="text-lg font-semibold">Total Logs</h3>
+            <p class="text-2xl font-bold">{{ normal + anomaly }}</p>
+        </div>
+        <div class="bg-green-100 p-4 rounded shadow text-center">
+            <h3 class="text-lg font-semibold text-green-800">Normal Logs</h3>
+            <p class="text-2xl font-bold text-green-800">{{ normal }}</p>
+        </div>
+        <div class="bg-red-100 p-4 rounded shadow text-center">
+            <h3 class="text-lg font-semibold text-red-800">Anomalies</h3>
+            <p class="text-2xl font-bold text-red-800">{{ anomaly }}</p>
+        </div>
+        <div class="bg-blue-100 p-4 rounded shadow text-center">
+            <h3 class="text-lg font-semibold text-blue-800">Last Log</h3>
+            <p class="text-sm font-mono text-blue-800">{{ history[-1]['log'] if history else 'No logs yet' }}</p>
+        </div>
+    </div>
+
+    <!-- Upload form -->
+    <form method="POST" class="space-y-4">
+        <label for="log" class="block font-semibold">Enter a Log Line:</label>
+        <input type="text" name="log" required class="w-full border rounded px-4 py-2" placeholder="Example: Error in module XYZ">
+        <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Predict</button>
+    </form>
+
+    {% if result %}
+    <div class="mt-6">
+        {% if result == 'Normal' %}
+        <div class="p-4 rounded-lg bg-green-100 text-green-800 text-center font-bold text-xl shadow">
+            ✅ Log Status: {{ result }}
+        </div>
+        {% else %}
+        <div class="p-4 rounded-lg bg-red-100 text-red-800 text-center font-bold text-xl shadow">
+            ❌ Log Status: {{ result }}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Batch Upload -->
+    <div class="mt-8">
+        <form id="uploadForm" enctype="multipart/form-data">
+            <label class="block font-semibold">Upload Log File (batch):</label>
+            <input type="file" name="file" class="mt-2">
+            <button type="submit" class="ml-2 bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700">Upload</button>
+            <span id="uploadMsg" class="ml-4 text-sm text-blue-600 font-semibold"></span>
+        </form>
+    </div>
+
+    <!-- Charts -->
+    <div class="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div>
+            <h2 class="text-xl font-bold mb-2">📊 Bar Chart</h2>
+            <canvas id="barChart"></canvas>
+        </div>
+        <div>
+            <h2 class="text-xl font-bold mb-2">🧁 Pie Chart</h2>
+            <canvas id="pieChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Filter & History Table -->
+    <div id="history" class="mt-10">
+        <div class="flex justify-between items-center mb-2">
+            <h2 class="text-xl font-bold">📜 Prediction History (Latest 10)</h2>
+            <select id="filter" class="border px-2 py-1 rounded">
+                <option value="all">Show All</option>
+                <option value="Normal">Normal</option>
+                <option value="Anomaly">Anomaly</option>
+            </select>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full border border-gray-300 text-sm">
+                <thead class="bg-gray-200">
+                    <tr>
+                        <th class="px-4 py-2">Timestamp</th>
+                        <th class="px-4 py-2">Log</th>
+                        <th class="px-4 py-2">Prediction</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in history %}
+                    <tr class="border-t">
+                        <td class="px-4 py-2">{{ item.timestamp }}</td>
+                        <td class="px-4 py-2">{{ item.log }}</td>
+                        <td class="px-4 py-2">
+                            {% if item.result == 'Normal' %}
+                            <span class="text-green-600 font-semibold">{{ item.result }}</span>
+                            {% else %}
+                            <span class="text-red-600 font-semibold">{{ item.result }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- About Section -->
+    <div id="about" class="mt-12">
+        <h2 class="text-xl font-bold mb-2">ℹ️ About</h2>
+        <p class="text-gray-700">This application predicts whether a log line is normal or anomalous using a basic simulation model. Enter logs manually or upload in batch to analyze.</p>
+    </div>
+</div>
+
+<!-- Chart.js + JS Logic -->
+<script>
+    const barCtx = document.getElementById('barChart').getContext('2d');
+    new Chart(barCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Normal', 'Anomaly'],
+            datasets: [{
+                label: 'Log Count',
+                data: [{{ normal }}, {{ anomaly }}],
+                backgroundColor: ['#34D399', '#F87171']
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    const pieCtx = document.getElementById('pieChart').getContext('2d');
+    new Chart(pieCtx, {
+        type: 'pie',
+        data: {
+            labels: ['Normal', 'Anomaly'],
+            datasets: [{
+                data: [{{ normal }}, {{ anomaly }}],
+                backgroundColor: ['#10B981', '#EF4444']
+            }]
+        }
+    });
+
+    // Upload with Toast
+    document.getElementById("uploadForm").addEventListener("submit", async function(e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        const res = await fetch("/upload", { method: "POST", body: formData });
+        const data = await res.json();
+        showToast(data.message);
+        setTimeout(() => window.location.reload(), 1000);
+    });
+
+    function showToast(msg) {
+        const toast = document.getElementById("toast");
+        toast.innerText = msg;
+        toast.classList.remove("hidden");
+        setTimeout(() => toast.classList.add("hidden"), 3000);
+    }
+
+    // Filter History Table
+    document.getElementById("filter").addEventListener("change", function () {
+        const rows = document.querySelectorAll("table tbody tr");
+        const filter = this.value;
+        rows.forEach(row => {
+            const prediction = row.cells[2].innerText.trim();
+            row.style.display = (filter === "all" || prediction === filter) ? "" : "none";
+        });
+    });
+
+    // Dark Mode Toggle
+    const toggle = document.getElementById("darkModeToggle");
+    toggle.addEventListener("click", () => {
+        document.body.classList.toggle("bg-gray-900");
+        document.body.classList.toggle("text-white");
+    });
+</script>
+
+</body>
+</html>
